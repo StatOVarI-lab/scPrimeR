@@ -1,34 +1,51 @@
+#' Create and save a volcano plot
+#'
+#' @param markers_temp Data frame containing the column DE_gene.
+#' @param logFC_col Name of the logFC column (string).
+#' @param FDR_col Name of the FDR column (string).
+#' @param title Plot title (string).
+#' @param file_path Path to save the PDF.
 #' @import dplyr
 #' @import ggplot2
 #' @importFrom ggrepel geom_text_repel
 #' @importFrom scales pseudo_log_trans
-#' @importFrom pheatmap pheatmap
-#' @importFrom grid grid.newpage grid.draw
-#' @importFrom grDevices dev.off pdf
+#' @import sn
 #' @export
 make_volcano <- function(markers_temp, logFC_col, FDR_col, title, file_path) {
-  logfc <- markers_temp[[logFC_col]]
-  fdr   <- markers_temp[[FDR_col]]
+  
+    logfc <- markers_temp[[logFC_col]]
+    fdr   <- markers_temp[[FDR_col]]
 
-  sig <- rep("not significant", nrow(markers_temp))
-  sig[fdr < 0.1 & logfc < 0] <- "down"
-  sig[fdr < 0.1 & logfc > 0] <- "up"
+    sig <- rep("not significant", nrow(markers_temp))
+    sig[fdr < 0.1 & logfc < 0] <- "down"
+    sig[fdr < 0.1 & logfc > 0] <- "up"
 
-  df_temp <- data.frame(logFC = logfc, FDR = fdr,
-                        gene_name = markers_temp$gene, sig = sig)
+    df_temp <- data.frame(
+      logFC = logfc,
+      FDR = fdr,
+      gene_name = markers_temp$DE_gene,
+      sig = sig
+    )
+
+    # Find max abs(logFC) among significant points
+    max_sig_abs_logfc <- max(abs(df_temp$logFC[df_temp$sig != "not significant"]), na.rm = TRUE)
+
+    # Remove non-significant points with abs(logFC) > max_sig_abs_logfc
+    df_temp <- df_temp %>%
+  filter(sig != "not significant" | abs(logFC) <= max_sig_abs_logfc)
 
   df_up   <- df_temp %>% filter(sig == "up")   %>% arrange(FDR) %>% slice_head(n = 20)
-  df_down <- df_temp %>% filter(sig == "down")  %>% arrange(FDR) %>% slice_head(n = 20)
+  df_down <- df_temp %>% filter(sig == "down") %>% arrange(FDR) %>% slice_head(n = 20)
 
-  ggplot(df_temp, aes(logFC, -log10(FDR), colour = sig)) +
+  pp <- ggplot(df_temp, aes(logFC, -log10(FDR), colour = sig)) +
     geom_point(size = 0.3) +
-    geom_text_repel(
-          data = bind_rows(df_up, df_down),
-          aes(label = gene_name),
-          max.overlaps = 100,
-          size = 0.8,
-          segment.color = NA
-        ) +
+    ggrepel::geom_text_repel(
+      data = bind_rows(df_up, df_down),
+      aes(label = gene_name),
+      max.overlaps = 100,
+      size = 0.8,
+      segment.color = NA
+    ) +
     scale_colour_manual(values = c("not significant" = "lightgray",
                                    "down" = "darkred", "up" = "blue")) +
     scale_y_continuous(trans = scales::pseudo_log_trans(sigma = 1, base = 1.05)) +
@@ -39,8 +56,8 @@ make_volcano <- function(markers_temp, logFC_col, FDR_col, title, file_path) {
     labs(y = expression('-Log'[10] * ' FDR'), x = "logFC") +
     theme_classic(base_size = 6) +
     theme(legend.position = "none",
-          plot.title = element_text(size = rel(0.7), hjust = 0.5)) -> pp
-
+          plot.title = element_text(size = rel(0.7), hjust = 0.5))
+  file_path <- gsub("['\"]", "", file_path)
   ggsave(file_path, pp, width = 5, height = 4, units = "cm")
 }
 
