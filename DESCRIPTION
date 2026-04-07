@@ -1,0 +1,10 @@
+Package: scPrimeR
+Type: Package
+Title: scPrimeR 
+Version: 0.1.0
+Author: Magdalena E. Strauss
+Maintainer: Magdalena Strauss <m.strauss@exeter.ac.uk>
+Description: scPrimeR processes and analyses scPrime-seq data with lineage tracing barcodes, including robust pegRNA and barcode calling and processing of mRNA data.  
+License: GPL-3
+Encoding: UTF-8
+RoxygenNote: 7.3.3
