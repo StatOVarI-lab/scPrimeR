@@ -1,4 +1,4 @@
-
+#' @import sn
 test_that(".assign_barcodes assigns barcodes above upper threshold", {
   set.seed(123)
   mat <- matrix(

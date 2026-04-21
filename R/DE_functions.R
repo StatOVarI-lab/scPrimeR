@@ -1,5 +1,3 @@
-
-
 #' Run pathway-level mixed model to identify differentially activated pathways
 #' @param sce SCE subset with all required columns in colData
 #' @param groups_tested Character vector of group IDs to test (e.g., pegs)
@@ -18,7 +16,6 @@
 #'     \item{type}{The type label provided}
 #'     \item{singular_fit}{Logical, TRUE if the model fit was singular (unreliable), FALSE otherwise}
 #'   }
-#'   Only rows with \code{singular_fit == FALSE} are returned.
 #' @import lmerTest
 #' @import lme4
 #' @export
@@ -29,40 +26,60 @@ run_pathway_lmer <- function(
   pathway_cols,
   group_col = "peg",
   random_col = "puro",
-  type_label = ""
+  type_label = "",
+  intermediate_results_folder = "."
 ) {
-  markers_pathway_list <- lapply(seq_along(groups_tested), function(j)  {
+  markers_pathway_list <- lapply(seq_along(groups_tested), function(j) {
     group_j <- groups_tested[j]
-    idx <- colData(sce)[[group_col]] %in% control_groups | colData(sce)[[group_col]] == group_j
+   # cat("Processing group:", group_j, "\n")
+    
+    idx <- sce[[group_col]] %in% control_groups | sce[[group_col]] == group_j
+   # cat("Cells selected:", sum(idx), "\n")
+    
     sce_temp <- sce[, idx]
-    cd <- as.data.frame(colData(sce_temp))
-    cd$edited <- as.factor(cd[[group_col]] == group_j)
-    cd[[random_col]] <- as.factor(cd[[random_col]])
-    pathway_results <- lapply(pathway_cols, function(pw) {
-      cd$score <- cd[[pw]]
-      fit <- tryCatch(
-        lmerTest::lmer(cd$score ~ cd$edited + (1 | cd[[random_col]])),
-        error = function(e) NULL
-      )
-      if (is.null(fit)) return(NULL)
+    
+    edited_vec <- as.factor(sce_temp[[group_col]] == group_j)
+    random_vec <- as.factor(sce_temp[[random_col]])
+    #cat("edited length:", length(edited_vec), "\n")
+    #cat("random_effect length:", length(random_vec), "\n")
+    
+    cd <- data.frame(
+      edited = edited_vec,
+      random_effect = random_vec,
+      stringsAsFactors = FALSE
+    )
+    #cat("cd nrow:", nrow(cd), "\n")
+    
+    pathway_results <- vector("list", length(pathway_cols))
+    for (i in seq_along(pathway_cols)) {
+      pw <- pathway_cols[i]
+     # cat("Pathway:", pw, "\n")
+      
+      score_vec <- sce_temp[[pw]]
+      #cat("Score length:", length(score_vec), "\n")
+      
+      cd$score <- as.numeric(score_vec)
+      
+      fit <- lmerTest::lmer(score ~ edited + (1 | random_effect), data = cd)
+      
       coefs <- summary(fit)$coefficients
       res <- data.frame(gene = pw, stringsAsFactors = FALSE)
       for (coef_name in rownames(coefs)) {
         clean_name <- gsub("[:\\(\\)]", "", coef_name)
-        clean_name <- gsub("cd\\$", "", clean_name)  # Remove any 'cd$' if present
         res[[paste0("logFC_", clean_name)]] <- coefs[coef_name, "Estimate"]
         res[[paste0("se_",    clean_name)]] <- coefs[coef_name, "Std. Error"]
         res[[paste0("p_",     clean_name)]] <- coefs[coef_name, "Pr(>|t|)"]
       }
       res[[group_col]] <- group_j
       res$type <- type_label
-      res
-    })
+      res$is_singular <- lme4::isSingular(fit)
+      pathway_results[[i]] <- res
+    }
     do.call(rbind, pathway_results)
   })
   markers_pathway <- do.call(rbind, markers_pathway_list)
+  markers_pathway
 }
-
 #' Run per-gene nebula DE for a single peg
 #'
 #' @param peg_j The peg to test
