@@ -137,8 +137,17 @@ run_gene_DE_nebula_for_peg <- function(
         paste0("DE_result_", id, "_", peg_j, "_gene_uncorrected_temp.rds")
       )
     )
+      saveRDS(
+      res,
+      file.path(
+        intermediate_results_folder,
+        paste0("DE_result_nebula_object_", id, "_", peg_j, "_gene_uncorrected_temp.rds")
+      )
+    )
     return(temp)
   } else {
     return(NULL)
   }
 }
+
+
