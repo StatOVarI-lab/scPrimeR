@@ -5,6 +5,8 @@
 #' @import stringr
 #' @importFrom mixsmsn smsn.mix
 #' @importFrom purrr map_int
+#' @importFrom stats complete.cases
+#' @importFrom utils write.table
 
 
 #' @title Assign barcodes to cells based on thresholds
@@ -12,7 +14,7 @@
 #' @param barcode_count_matrix Matrix of barcode counts (barcodes x cells)
 #' @param thresh_lower Lower threshold for assignment
 #' @param thresh_upper Upper threshold for assignment
-#' @return Named character vector: cell -> assigned barcodes (semicolon-separated)
+#' @return Named character vector: cell -> assigned barcodes (separated by semi-colons)
 .assign_barcodes <- function(barcode_count_matrix, thresh_lower, thresh_upper) {
   mat <- as.matrix(barcode_count_matrix)
   cells <- colnames(mat)
@@ -39,7 +41,8 @@
 #' @param g Number of mixture components
 #' @return List with thresh_lower and thresh_upper
 .fit_barcode_thresholds <- function(vals, thresh, g) {
-  fit <- smsn.mix(log2(vals), nu = 0, g = g, get.init = TRUE, criteria = TRUE, group = TRUE, family = "Skew.normal", calc.im = FALSE, obs.prob = TRUE)
+  fit <- smsn.mix(log2(vals), nu = 0, g = g, get.init = TRUE, criteria = TRUE, group = TRUE, family = "Skew.normal", 
+                  calc.im = FALSE, obs.prob = TRUE)
   ind1 <- which.min(fit$mu)
   idx_lower <- which(fit$obs.prob[, ind1] > 0.9)
   thresh_lower <- if (length(idx_lower) == 0) thresh else max(vals[max(idx_lower)], thresh, na.rm = TRUE)
@@ -78,6 +81,15 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
   thresh_upper <- thresholds$thresh_upper
   fit <- thresholds$fit
 
+  if (thresh_lower > thresh_upper) {
+    warning("barcode_calling(): for sample '", sample_name, "' (", barcode_name,
+            ", g = ", g, ", thresh = ", thresh, ") the lower threshold (", thresh_lower,
+            ") is above the upper threshold (", thresh_upper, "). The mixture model has ",
+            "probably mistaken barcode signal for background, and many cells may be left ",
+            "unassigned. Check the QC plot and consider a lower 'thresh' or a different 'g'.",
+            call. = FALSE)
+  }
+
   # Assignment
   barcode_assignment <- .assign_barcodes(barcode_matrix, thresh_lower, thresh_upper)
   saveRDS(barcode_assignment, file = file.path(output_dir, paste0("barcode_assignment_", sample_name, ".rds")))
@@ -85,9 +97,9 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
   # QC plots
   df_assign <- tibble(prob_cluster1 = fit$obs.prob[, which.min(fit$mu)], log_barcode_counts = log2(vals))
   df_thresh <- tibble(xintercept = c(log2(thresh_lower), log2(thresh_upper)), thresholds = c("thresh_lower", "thresh_upper"))
-  p1 <- ggplot(df_assign, aes(x = log_barcode_counts, y = prob_cluster1)) +
+  p1 <- ggplot(df_assign, aes(x = .data$log_barcode_counts, y = .data$prob_cluster1)) +
     geom_point(size = 1, alpha = 0.2) +
-    geom_vline(aes(xintercept = xintercept, color = thresholds), df_thresh, linewidth = 1, alpha = 0.7) +
+    geom_vline(aes(xintercept = .data$xintercept, color = .data$thresholds), df_thresh, linewidth = 1, alpha = 0.7) +
     xlab("log2(Barcode UMI count)") + ylab("Probability of being in left cluster") +
     theme_classic(base_size = 14) +
     scale_color_manual(values = c("thresh_lower" = "darkblue", "thresh_upper" = "darkred")) +
@@ -96,9 +108,9 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
 
   df_assign_2 <- tibble(log_barcode_counts = log2(vals))
   df_thresh_2 <- tibble(xintercept = c(log2(thresh_lower), log2(thresh_upper)), thresholds = c("thresh_lower", "thresh_upper"))
-  p3 <- ggplot(df_assign_2, aes(x = log_barcode_counts)) +
+  p3 <- ggplot(df_assign_2, aes(x = .data$log_barcode_counts)) +
     geom_histogram(bins = 50, fill = "grey70", color = "black") +
-    geom_vline(aes(xintercept = xintercept, color = thresholds), df_thresh_2, linewidth = 1, alpha = 0.7) +
+    geom_vline(aes(xintercept = .data$xintercept, color = .data$thresholds), df_thresh_2, linewidth = 1, alpha = 0.7) +
     ylab("Cell count") + xlab("log2(Barcode UMI count)") +
     theme_classic(base_size = 14) +
     scale_color_manual(values = c("thresh_upper" = "darkred", "thresh_lower" = "darkblue")) +
@@ -108,7 +120,7 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
   nr_barcodes <- barcode_assignment %>%
     map_int(~ if (is.na(.x) || .x == "") 0 else str_count(.x, ";") + 1)
   p4 <- tibble(nr_barcodes = nr_barcodes) %>%
-    ggplot(aes(x = as.factor(nr_barcodes))) +
+    ggplot(aes(x = as.factor(.data$nr_barcodes))) +
     geom_bar(fill = "steelblue") +
     theme_classic(base_size = 14) +
     xlab(paste0("Number of ", barcode_name, " per cell")) + ylab("Number of cells") +
@@ -137,7 +149,8 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
     params <- param_list[[i]]
     barcode_calling(
       barcode_matrix = barcode_matrix,
-      sample_name = paste0(sample_name, "_param", i),
+      # barcode_name keeps the puro and pegRNA output files apart
+      sample_name = paste0(sample_name, "_", barcode_name, "_param", i),
       barcode_name = barcode_name,
       thresh = params$thresh,
       g = params$g,
@@ -149,19 +162,19 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
             
             
             
-#' @title Assign missing pegs based on puro barcode and peg counts
+#' @title Assign missing pegs based on puro barcode and pegRNA counts
 #' @param merged Data frame with columns cell, puro, peg
 #' @param peg_counts Matrix of peg counts (pegs x cells)
 #' @return Data frame with updated peg assignments
 assign_missing_pegs <- function(merged, peg_counts) {
-  no_peg_cells <- merged %>% filter(is.na(peg)) %>% pull(cell)
+  no_peg_cells <- merged %>% filter(is.na(.data$peg)) %>% pull("cell")
   for (cell in no_peg_cells) {
     # Skip if cell not in peg_counts matrix
     if (!(cell %in% colnames(peg_counts))) {
       next
     }
-    puro_barcode <- merged %>% filter(cell == !!cell) %>% pull(puro)
-    same_puro_pegs <- merged %>% filter(puro == puro_barcode & !is.na(peg)) %>% pull(peg)
+    puro_barcode <- merged %>% filter(.data$cell == !!cell) %>% pull("puro")
+    same_puro_pegs <- merged %>% filter(.data$puro == puro_barcode & !is.na(.data$peg)) %>% pull("peg")
     if (length(same_puro_pegs) > 0) {
       peg_counts_cell <- peg_counts[, cell, drop = FALSE]
       peg_max <- rownames(peg_counts_cell)[which.max(as.vector(peg_counts_cell))]
@@ -173,19 +186,19 @@ assign_missing_pegs <- function(merged, peg_counts) {
   merged
 }
 
-#' @title Assign missing puros based on peg barcode and puro counts
+#' @title Assign missing puros based on pegRNA and puro-barcode counts
 #' @param merged Data frame with columns cell, puro, peg
 #' @param puro_counts Matrix of puro counts (puro_barcodes x cells)
 #' @return Data frame with updated puro assignments
 assign_missing_puros <- function(merged, puro_counts) {
-  no_puro_cells <- merged %>% filter(is.na(puro)) %>% pull(cell)
+  no_puro_cells <- merged %>% filter(is.na(.data$puro)) %>% pull("cell")
   for (cell in no_puro_cells) {
     # Skip if cell not in puro_counts matrix
     if (!(cell %in% colnames(puro_counts))) {
       next
     }
-    peg_barcode <- merged %>% filter(cell == !!cell) %>% pull(peg)
-    same_peg_puros <- merged %>% filter(peg == peg_barcode & !is.na(puro)) %>% pull(puro)
+    peg_barcode <- merged %>% filter(.data$cell == !!cell) %>% pull("peg")
+    same_peg_puros <- merged %>% filter(.data$peg == peg_barcode & !is.na(.data$puro)) %>% pull("puro")
     if (length(same_peg_puros) > 0) {
       puro_counts_cell <- puro_counts[, cell, drop = FALSE]
       puro_max <- rownames(puro_counts_cell)[which.max(as.vector(puro_counts_cell))]
@@ -197,14 +210,14 @@ assign_missing_puros <- function(merged, puro_counts) {
   merged
 }
 
-#' @title Assign both peg and puro for cells missing both, if their max combination exists
+#' @title Assign both pegRNA and puro-barcode for cells missing both, if their max combination exists
 #' already as a puro-peg combination.
 #' @param merged Data frame with columns cell, puro, peg
 #' @param peg_counts Matrix of peg counts (barcodes x cells)
 #' @param puro_counts Matrix of puro counts (barcodes x cells)
 #' @return Data frame with updated assignments
 assign_missing_both <- function(merged, peg_counts, puro_counts) {
-  no_peg_puro_cells <- merged %>% filter(is.na(peg) & is.na(puro)) %>% pull(cell)
+  no_peg_puro_cells <- merged %>% filter(is.na(.data$peg) & is.na(.data$puro)) %>% pull("cell")
   for (cell in no_peg_puro_cells) {
     if (!(cell %in% colnames(peg_counts)) || !(cell %in% colnames(puro_counts))) {
       next  # Skip cells not present in counts matrices
@@ -214,7 +227,7 @@ assign_missing_both <- function(merged, peg_counts, puro_counts) {
     peg_max <- rownames(peg_counts_cell)[which.max(as.vector(peg_counts_cell))]
     puro_max <- rownames(puro_counts_cell)[which.max(as.vector(puro_counts_cell))]
     combo_exists <- merged %>%
-      filter(puro == puro_max, peg == peg_max) %>%
+      filter(.data$puro == puro_max, .data$peg == peg_max) %>%
       nrow() > 0
     if (combo_exists) {
       merged$peg[merged$cell == cell] <- peg_max
@@ -224,8 +237,9 @@ assign_missing_both <- function(merged, peg_counts, puro_counts) {
   merged
 }
             
-#' @title Process and extend peg/puro assignments for a sample
-#' @description Merges assignments, computes stats, and extends missing assignments.
+#' @title Process and extend pegRNA/puro-barcode assignments for a sample
+#' @description Merges assignments, calculates puro-barcode/pegRNA assignment stats, 
+#' and extends missing assignments.
 #' @param consensus_puro Data frame of consensus puro assignments
 #' @param consensus_peg Data frame of consensus peg assignments
 #' @param peg_counts Matrix of peg counts (barcodes x cells)
@@ -250,24 +264,24 @@ process_and_extend_assignments <- function(consensus_puro, consensus_peg, peg_co
   merged <- merged[complete.cases(merged),]
     
   puro_stats <- merged %>%
-    group_by(puro) %>%
+    group_by(.data$puro) %>%
     mutate(n_cells = n()) %>%
-    group_by(puro, peg, n_cells) %>%
+    group_by(.data$puro, .data$peg, .data$n_cells) %>%
     summarize(n_peg = n(), .groups = "drop") %>%
-    group_by(puro, n_cells) %>%
-    mutate(prop_peg = n_peg / n_cells) %>%
+    group_by(.data$puro, .data$n_cells) %>%
+    mutate(prop_peg = .data$n_peg / .data$n_cells) %>%
     ungroup()
 
   valid_puros <- puro_stats %>%
-  filter(prop_peg >= 0.75) %>%
-  pull(puro) %>%
+  filter(.data$prop_peg >= 0.75) %>%
+  pull("puro") %>%
   unique()
     
   merged <- merged %>%
-    mutate(peg = ifelse(puro %in% valid_puros, peg, NA_character_))
+    mutate(peg = ifelse(.data$puro %in% valid_puros, .data$peg, NA_character_))
       
   merged <- merged %>%
-    mutate(puro = ifelse(puro %in% valid_puros, puro, NA_character_))
+    mutate(puro = ifelse(.data$puro %in% valid_puros, .data$puro, NA_character_))
     
   write.table(puro_stats, paste0(output_folder, "/puro_peg_intial_assignment_stats_", sample_id, ".csv"),
               sep = ",",col.names=TRUE,row.names=FALSE)
@@ -280,7 +294,8 @@ process_and_extend_assignments <- function(consensus_puro, consensus_peg, peg_co
 
 
 #' @title Consensus barcode assignment across parameter grid
-#' @description For each cell, returns the barcode assignment that is most frequent across parameter sets. If there is a tie, returns NA.
+#' @description For each cell, returns the barcode assignment that is the most frequent 
+#' across parameter sets. If there is a tie, returns NA.
 #' @param calling_results List of barcode_calling results (from  .run_barcode_calling_param_grid)
 #' @return Data frame with columns cell and barcode (consensus assignment)
 #' @export
@@ -302,18 +317,22 @@ consensus_barcode_assignment <- function(calling_results) {
         }
       }) %>%
       ungroup() %>%
-      select(cell, barcode)
+      select("cell", "barcode")
   consensus
 }
             
 #' Run full puro-barcode/pegRNA assignment pipeline 
-#' @param puro_matrices  List of puro umi count matrices
-#' @param peg_matrices List of peg umi count matrices
+#' @param puro_matrices  List of puro-barcode umi count matrices
+#' @param peg_matrices List of pegRNA umi count matrices
 #' @param ids Vector of sample IDs
-#' @param param_list_puro List of parameter sets for puro (each a list with g and thresh)
-#' @param param_list_peg List of parameter sets for peg (each a list with g and thresh)
-#' @param output_dir Directory to save results
-#' @param figure_dir Directory to save figures            
+#' @param param_list_puro List of parameter sets for puro-barcode for the mixture model 
+#' (each a list with g and thresh, see ".fit_barcode_thresholds")
+#' @param param_list_peg List of parameter sets for pegRNA (each a list with g and thresh, 
+#' see ".fit_barcode_thresholds")
+#' @param output_dir Directory to save results and figures
+#' @return Saves barcode assignments, QC plots and the
+#'   final assignment tables (\code{merged_puro_peg_assignments_extended_<id>.csv})
+#'   are written to \code{output_dir}. Returns NULL.
 #' @export
 run_full_barcode_assignment_pipeline <- function(
     puro_matrices,
@@ -321,8 +340,7 @@ run_full_barcode_assignment_pipeline <- function(
     ids,
     param_list_puro,
     param_list_peg,
-    output_dir,
-    figure_dir
+    output_dir
 ) {
  
   # Run barcode calling for each parameter set
@@ -358,8 +376,8 @@ run_full_barcode_assignment_pipeline <- function(
   puro_df <- consensus_assignments_puro[[j]]
   peg_df <- consensus_assignments_peg[[j]]
   merged <- dplyr::full_join(
-    puro_df %>% rename(puro = barcode),
-    peg_df %>% rename(peg = barcode),
+    puro_df %>% rename(puro = "barcode"),
+    peg_df %>% rename(peg = "barcode"),
     by = "cell"
   )
   n_puro <- ifelse(is.na(merged$puro) | merged$puro == "", 0, stringr::str_count(merged$puro, ";") + 1)
@@ -370,22 +388,22 @@ run_full_barcode_assignment_pipeline <- function(
   merged <- merged[keep,]
 
   puro_stats <- merged %>%
-    group_by(puro) %>%
+    group_by(.data$puro) %>%
     mutate(n_cells = n()) %>%
-    group_by(puro, peg, n_cells) %>%
+    group_by(.data$puro, .data$peg, .data$n_cells) %>%
     summarize(n_peg = n(), .groups = "drop") %>%
-    group_by(puro, n_cells) %>%
-    mutate(prop_peg = n_peg / n_cells) %>%
-    filter(prop_peg >= 0.7) %>%
-    filter(n_peg == max(n_peg)) %>%
+    group_by(.data$puro, .data$n_cells) %>%
+    mutate(prop_peg = .data$n_peg / .data$n_cells) %>%
+    filter(.data$prop_peg >= 0.7) %>%
+    filter(.data$n_peg == max(.data$n_peg)) %>%
     ungroup()
   valid_puros <- puro_stats$puro
      
-  merged <- merged %>% filter(puro %in% valid_puros)
+  merged <- merged %>% filter(.data$puro %in% valid_puros)
 
   process_and_extend_assignments(
-    merged %>% select(cell, puro),
-    merged %>% select(cell, peg),
+    merged %>% select("cell", "puro"),
+    merged %>% select("cell", "peg"),
     peg_matrices[[j]],
     puro_matrices[[j]],
     ids[j],

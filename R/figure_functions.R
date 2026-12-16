@@ -32,16 +32,16 @@ make_volcano <- function(markers_temp, logFC_col, FDR_col, title, file_path) {
 
     # Remove non-significant points with abs(logFC) > max_sig_abs_logfc
     df_temp <- df_temp %>%
-  filter(sig != "not significant" | abs(logFC) <= max_sig_abs_logfc)
+  filter(.data$sig != "not significant" | abs(.data$logFC) <= max_sig_abs_logfc)
 
-  df_up   <- df_temp %>% filter(sig == "up")   %>% arrange(FDR) %>% slice_head(n = 20)
-  df_down <- df_temp %>% filter(sig == "down") %>% arrange(FDR) %>% slice_head(n = 20)
+  df_up   <- df_temp %>% filter(.data$sig == "up")   %>% arrange(.data$FDR) %>% slice_head(n = 20)
+  df_down <- df_temp %>% filter(.data$sig == "down") %>% arrange(.data$FDR) %>% slice_head(n = 20)
 
-  pp <- ggplot(df_temp, aes(logFC, -log10(FDR), colour = sig)) +
+  pp <- ggplot(df_temp, aes(.data$logFC, -log10(.data$FDR), colour = .data$sig)) +
     geom_point(size = 0.3) +
     ggrepel::geom_text_repel(
       data = bind_rows(df_up, df_down),
-      aes(label = gene_name),
+      aes(label = .data$gene_name),
       max.overlaps = 100,
       size = 0.8,
       segment.color = NA
@@ -61,6 +61,24 @@ make_volcano <- function(markers_temp, logFC_col, FDR_col, title, file_path) {
   ggsave(file_path, pp, width = 5, height = 4, units = "cm")
 }
 
+#' Heatmap of mean pathway scores per pegRNA
+#'
+#' Averages per-cell pathway scores (e.g. PROGENy) over the cells of each pegRNA
+#' in one sample, then calculates z-scores and draws a heatmap.
+#' The heatmap is both printed and saved as a PDF.
+#'
+#' @param sce SingleCellExperiment with columns \code{peg}, \code{sample}
+#'   and the pathway score columns in colData
+#' @param sample_id Sample to plot (value of \code{sce$sample})
+#' @param all_pegs Character vector of pegs (heatmap columns)
+#' @param all_pathways Character vector of pathway score column names
+#'   (heatmap rows; a leading "PROGENy_" is removed from the labels)
+#' @param anno_df Data frame of column annotations with pegs as row names
+#' @param title Plot title
+#' @param file_path Path of the PDF file to save
+#' @return Called for its side effects (plot and PDF file).
+#' @importFrom pheatmap pheatmap
+#' @importFrom grDevices colorRampPalette pdf dev.off
 #' @export
 make_progeny_heatmap <- function(sce, sample_id, all_pegs, all_pathways, anno_df,
                                  title, file_path) {

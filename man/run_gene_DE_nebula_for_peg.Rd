@@ -2,7 +2,7 @@
 % Please edit documentation in R/DE_functions.R
 \name{run_gene_DE_nebula_for_peg}
 \alias{run_gene_DE_nebula_for_peg}
-\title{Run per-gene nebula DE for a single peg}
+\title{Run per-gene nebula DE across genes for a single pegRNA}
 \usage{
 run_gene_DE_nebula_for_peg(
   peg_j,
@@ -14,15 +14,15 @@ run_gene_DE_nebula_for_peg(
 )
 }
 \arguments{
-\item{peg_j}{The peg to test}
+\item{peg_j}{The pegRNA to test}
 
 \item{sce}{SCE object}
 
-\item{control_pegs}{Character vector of control pegs}
+\item{control_pegs}{Character vector of control pegRNAs}
 
 \item{id}{Sample name (for output file naming)}
 
-\item{intermediate_results_folder}{Path to folder with SCE files}
+\item{intermediate_results_folder}{Folder in which the DE results are saved as .rds files}
 
 \item{cell_id_col}{Name of the cell-level ID column in colData (default: "puro")}
 }
@@ -30,5 +30,5 @@ run_gene_DE_nebula_for_peg(
 The DE result for this peg (also saved to disk)
 }
 \description{
-Run per-gene nebula DE for a single peg
+Run per-gene nebula DE across genes for a single pegRNA
 }

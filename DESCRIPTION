@@ -1,10 +1,49 @@
 Package: scPrimeR
 Type: Package
-Title: scPrimeR 
+Title: Processing and Analysis of scPrime-seq Data with Lineage Tracing Barcodes
 Version: 0.1.0
-Author: Magdalena E. Strauss
-Maintainer: Magdalena Strauss <m.strauss@exeter.ac.uk>
-Description: scPrimeR processes and analyses scPrime-seq data with lineage tracing barcodes, including robust pegRNA and barcode calling and processing of mRNA data.  
+Authors@R: person("Magdalena E.", "Strauss", email = "m.strauss@exeter.ac.uk",
+                  role = c("aut", "cre"))
+Description: scPrimeR processes and analyses scPrime-seq data with lineage
+    tracing barcodes, including robust pegRNA and barcode calling, processing
+    of mRNA data, and differential expression testing.
 License: GPL-3
+URL: https://github.com/StatOVarI-lab/scPrimeR
+BugReports: https://github.com/StatOVarI-lab/scPrimeR/issues
 Encoding: UTF-8
+Depends: R (>= 4.4)
+Imports:
+    dplyr,
+    ggplot2,
+    ggrepel,
+    grDevices,
+    grid,
+    gridExtra,
+    lme4,
+    lmerTest,
+    Matrix,
+    methods,
+    mixsmsn,
+    nebula,
+    patchwork,
+    pheatmap,
+    purrr,
+    readr,
+    scales,
+    scater,
+    scran,
+    Seurat,
+    SingleCellExperiment,
+    sn,
+    stats,
+    stringr,
+    SummarizedExperiment,
+    tibble,
+    utils
+Suggests:
+    BiocStyle,
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
 RoxygenNote: 7.3.3

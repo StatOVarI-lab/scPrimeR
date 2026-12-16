@@ -2,7 +2,7 @@
 % Please edit documentation in R/core_functions_peg_puro_assignment.R
 \name{assign_missing_pegs}
 \alias{assign_missing_pegs}
-\title{Assign missing pegs based on puro barcode and peg counts}
+\title{Assign missing pegs based on puro barcode and pegRNA counts}
 \usage{
 assign_missing_pegs(merged, peg_counts)
 }
@@ -15,5 +15,5 @@ assign_missing_pegs(merged, peg_counts)
 Data frame with updated peg assignments
 }
 \description{
-Assign missing pegs based on puro barcode and peg counts
+Assign missing pegs based on puro barcode and pegRNA counts
 }

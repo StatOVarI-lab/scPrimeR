@@ -2,7 +2,7 @@
 % Please edit documentation in R/core_functions_peg_puro_assignment.R
 \name{assign_missing_both}
 \alias{assign_missing_both}
-\title{Assign both peg and puro for cells missing both, if their max combination exists
+\title{Assign both pegRNA and puro-barcode for cells missing both, if their max combination exists
 already as a puro-peg combination.}
 \usage{
 assign_missing_both(merged, peg_counts, puro_counts)
@@ -18,6 +18,6 @@ assign_missing_both(merged, peg_counts, puro_counts)
 Data frame with updated assignments
 }
 \description{
-Assign both peg and puro for cells missing both, if their max combination exists
+Assign both pegRNA and puro-barcode for cells missing both, if their max combination exists
 already as a puro-peg combination.
 }

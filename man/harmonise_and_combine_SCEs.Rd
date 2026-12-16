@@ -4,7 +4,7 @@
 \alias{harmonise_and_combine_SCEs}
 \title{This function aligns the colData columns of a list of SingleCellExperiment objects,
 filling missing columns with NA and ordering columns in the same way for all the SCEs.
-It then merges the SCEs into a joint SCE, but without with batch correction.}
+It then merges the SCEs into a joint SCE, but without batch correction.}
 \usage{
 harmonise_and_combine_SCEs(sce_list)
 }
@@ -17,5 +17,5 @@ A merged SingleCellExperiment object with harmonised colData
 \description{
 This function aligns the colData columns of a list of SingleCellExperiment objects,
 filling missing columns with NA and ordering columns in the same way for all the SCEs.
-It then merges the SCEs into a joint SCE, but without with batch correction.
+It then merges the SCEs into a joint SCE, but without batch correction.
 }

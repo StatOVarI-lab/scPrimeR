@@ -10,24 +10,28 @@ run_full_barcode_assignment_pipeline(
   ids,
   param_list_puro,
   param_list_peg,
-  output_dir,
-  figure_dir
+  output_dir
 )
 }
 \arguments{
-\item{puro_matrices}{List of puro umi count matrices}
+\item{puro_matrices}{List of puro-barcode umi count matrices}
 
-\item{peg_matrices}{List of peg umi count matrices}
+\item{peg_matrices}{List of pegRNA umi count matrices}
 
 \item{ids}{Vector of sample IDs}
 
-\item{param_list_puro}{List of parameter sets for puro (each a list with g and thresh)}
+\item{param_list_puro}{List of parameter sets for puro-barcode for the mixture model 
+(each a list with g and thresh, see ".fit_barcode_thresholds")}
 
-\item{param_list_peg}{List of parameter sets for peg (each a list with g and thresh)}
+\item{param_list_peg}{List of parameter sets for pegRNA (each a list with g and thresh, 
+see ".fit_barcode_thresholds")}
 
-\item{output_dir}{Directory to save results}
-
-\item{figure_dir}{Directory to save figures}
+\item{output_dir}{Directory to save results and figures}
+}
+\value{
+Saves barcode assignments, QC plots and the
+  final assignment tables (\code{merged_puro_peg_assignments_extended_<id>.csv})
+  are written to \code{output_dir}. Returns NULL.
 }
 \description{
 Run full puro-barcode/pegRNA assignment pipeline

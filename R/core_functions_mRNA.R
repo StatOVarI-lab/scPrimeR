@@ -1,3 +1,16 @@
+#' Score cell-cycle phase
+#'
+#' Wrapper around \code{Seurat::CellCycleScoring()} for a
+#' SingleCellExperiment. Counts are log-normalised and the cell-cycle genes
+#' scaled in a temporary Seurat object; the scores are then added to the SCE.
+#'
+#' @param sce SingleCellExperiment with a \code{counts} assay and gene
+#'   symbols as row names
+#' @param s_genes S-phase genes; default \code{Seurat::cc.genes.updated.2019$s.genes}
+#' @param g2m_genes G2/M-phase genes; default \code{Seurat::cc.genes.updated.2019$g2m.genes}
+#' @return The input SCE with colData columns \code{S.Score},
+#'   \code{G2M.Score} and \code{phase}
+#' @importFrom methods as
 #' @import Seurat
 #' @import SingleCellExperiment
 #' @import scater
@@ -13,7 +26,7 @@ cell_cycle_scoring <- function(sce, s_genes = NULL, g2m_genes = NULL) {
   if (is.null(s_genes)) s_genes <- Seurat::cc.genes.updated.2019$s.genes
   if (is.null(g2m_genes)) g2m_genes <- Seurat::cc.genes.updated.2019$g2m.genes
 
-  # Prepare counts as sparse matrix if not already
+  # Reformat counts as sparse matrix if needed
   counts_mat <- counts(sce)
   if (!inherits(counts_mat, "dgCMatrix")) {
     counts_mat <- as(counts_mat, "dgCMatrix")
@@ -43,6 +56,29 @@ cell_cycle_scoring <- function(sce, s_genes = NULL, g2m_genes = NULL) {
   return(sce)
 }
 
+#' Outlier-based QC of mRNA counts
+#'
+#' Flags cells that are low outliers for total UMI count or number of
+#' detected genes, or high outliers for mitochondrial percentage, using
+#' \code{scater::quickPerCellQC()}, and removes them.
+#'
+#' @param mRNA_counts Gene-by-cell count matrix with cell barcodes as column
+#'   names
+#' @param file_name Prefix for the QC plot file
+#'   (\code{<file_name>_QC_plot.pdf}); no plot is saved if \code{NULL}
+#' @param species \code{"human"} (mitochondrial genes start with
+#'   \code{MT-}) or \code{"mouse"} (\code{mt-})
+#' @param id_type \code{"symbol"} or \code{"ensembl"}: type of the row names
+#' @param gene_symbols Optional gene symbols aligned with the rows, used to
+#'   find mitochondrial genes when row names are not symbols
+#' @param mito_genes Optional explicit list of mitochondrial genes
+#' @param save_plot Save the QC plot to \code{file_name}
+#' @param show_plot Draw the QC plot in interactive sessions
+#' @return A list with \code{discard} (logical, one per cell), \code{flags}
+#'   (outlier flags per cell), \code{cutoffs} (thresholds used) and
+#'   \code{sce} (SingleCellExperiment of the retained cells, with QC metrics
+#'   in its colData)
+#' @export
 QC_mRNA_outlier <- function(
   mRNA_counts,
   file_name = NULL,
@@ -98,13 +134,12 @@ QC_mRNA_outlier <- function(
     qc <- scater::quickPerCellQC(df)
   }
 
-  # Stable logical and plotting factor to avoid indexing errors
   discard_vec <- as.logical(qc$discard)
   sce$discard <- discard_vec
   sce$qc_status <- factor(ifelse(discard_vec, "discard", "keep"),
                           levels = c("keep", "discard"))
 
-  # Attach metrics to colData
+  # Append QC metrics to colData
   colData(sce) <- cbind(colData(sce), df)
 
   # Plots 

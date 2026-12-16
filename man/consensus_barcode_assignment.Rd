@@ -13,5 +13,6 @@ consensus_barcode_assignment(calling_results)
 Data frame with columns cell and barcode (consensus assignment)
 }
 \description{
-For each cell, returns the barcode assignment that is most frequent across parameter sets. If there is a tie, returns NA.
+For each cell, returns the barcode assignment that is the most frequent 
+across parameter sets. If there is a tie, returns NA.
 }

@@ -6,6 +6,7 @@
 #' @param group_col Name of the group column in colData, default = "peg"
 #' @param random_col Name of the random effect column in colData, default = "puro"
 #' @param type_label String label for result type
+#' @param intermediate_results_folder Currently unused; kept for compatibility.
 #' @return A data frame with one row per pathway/group combination, including:
 #'   \describe{
 #'     \item{gene}{Pathway name}
@@ -14,10 +15,10 @@
 #'     \item{p_*}{P-value for each model coefficient (from lmerTest)}
 #'     \item{<group_col>}{The group ID tested (e.g., peg)}
 #'     \item{type}{The type label provided}
-#'     \item{singular_fit}{Logical, TRUE if the model fit was singular (unreliable), FALSE otherwise}
+#'     \item{is_singular}{Logical, TRUE if the model fit was singular (unreliable), FALSE otherwise}
 #'   }
 #' @import lmerTest
-#' @import lme4
+#' @importFrom lme4 isSingular
 #' @export
 run_pathway_lmer <- function(
   sce,
@@ -80,15 +81,16 @@ run_pathway_lmer <- function(
   markers_pathway <- do.call(rbind, markers_pathway_list)
   markers_pathway
 }
-#' Run per-gene nebula DE for a single peg
+#' Run per-gene nebula DE across genes for a single pegRNA
 #'
-#' @param peg_j The peg to test
+#' @param peg_j The pegRNA to test
 #' @param sce SCE object
-#' @param control_pegs Character vector of control pegs
+#' @param control_pegs Character vector of control pegRNAs
 #' @param id Sample name (for output file naming)
-#' @param intermediate_results_folder Path to folder with SCE files
+#' @param intermediate_results_folder Folder in which the DE results are saved as .rds files
 #' @param cell_id_col Name of the cell-level ID column in colData (default: "puro")
 #' @import nebula
+#' @importFrom stats model.matrix
 #' @return The DE result for this peg (also saved to disk)
 #' @export
 run_gene_DE_nebula_for_peg <- function(
@@ -115,6 +117,12 @@ run_gene_DE_nebula_for_peg <- function(
     pred = df,
     offset = sce_data$offset
   )
+  # group_cell() returns NULL if the cells are already grouped by id;
+  # in that case the ungrouped data can be passed to nebula() directly.
+  if (is.null(data_g)) {
+    data_g <- list(count = sce_data$count, id = sce_data$id,
+                   pred = df, offset = sce_data$offset)
+  }
   
   res <- tryCatch(
     nebula(
@@ -129,7 +137,7 @@ run_gene_DE_nebula_for_peg <- function(
     temp <- temp[res$convergence == 1,]#removing genes for which the algorithm did not converge
     temp$peg  <- peg_j
     temp$type <- "gene"
-    # Save result for this peg
+    # Save result for this pegRNA
     saveRDS(
       temp,
       file.path(

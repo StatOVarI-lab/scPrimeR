@@ -3,7 +3,7 @@
 #' @param sce_list List of SingleCellExperiment objects
 #' @return List of SingleCellExperiment objects with aligend colData
 #' @import SingleCellExperiment
-#' @importFrom SummarizedExperiment cbind
+#' @importFrom SummarizedExperiment cbind colData colData<-
 #' @export
 align_colData_columns <- function(sce_list) {
   all_colnames <- Reduce(union, lapply(sce_list, function(sce) colnames(colData(sce))))
@@ -18,7 +18,7 @@ align_colData_columns <- function(sce_list) {
 
 #' This function aligns the colData columns of a list of SingleCellExperiment objects,
 #' filling missing columns with NA and ordering columns in the same way for all the SCEs.
-#' It then merges the SCEs into a joint SCE, but without with batch correction.                                       
+#' It then merges the SCEs into a joint SCE, but without batch correction.                                       
 #'
 #' @param sce_list List of SingleCellExperiment objects
 #' @return A merged SingleCellExperiment object with harmonised colData

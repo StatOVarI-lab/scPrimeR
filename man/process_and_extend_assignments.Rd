@@ -2,7 +2,7 @@
 % Please edit documentation in R/core_functions_peg_puro_assignment.R
 \name{process_and_extend_assignments}
 \alias{process_and_extend_assignments}
-\title{Process and extend peg/puro assignments for a sample}
+\title{Process and extend pegRNA/puro-barcode assignments for a sample}
 \usage{
 process_and_extend_assignments(
   consensus_puro,
@@ -30,5 +30,6 @@ process_and_extend_assignments(
 Extended merged assignment data frame
 }
 \description{
-Merges assignments, computes stats, and extends missing assignments.
+Merges assignments, calculates puro-barcode/pegRNA assignment stats, 
+and extends missing assignments.
 }

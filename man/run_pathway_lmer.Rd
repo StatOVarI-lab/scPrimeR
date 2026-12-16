@@ -11,7 +11,8 @@ run_pathway_lmer(
   pathway_cols,
   group_col = "peg",
   random_col = "puro",
-  type_label = ""
+  type_label = "",
+  intermediate_results_folder = "."
 )
 }
 \arguments{
@@ -28,6 +29,8 @@ run_pathway_lmer(
 \item{random_col}{Name of the random effect column in colData, default = "puro"}
 
 \item{type_label}{String label for result type}
+
+\item{intermediate_results_folder}{Currently unused; kept for compatibility.}
 }
 \value{
 A data frame with one row per pathway/group combination, including:
@@ -38,9 +41,8 @@ A data frame with one row per pathway/group combination, including:
     \item{p_*}{P-value for each model coefficient (from lmerTest)}
     \item{<group_col>}{The group ID tested (e.g., peg)}
     \item{type}{The type label provided}
-    \item{singular_fit}{Logical, TRUE if the model fit was singular (unreliable), FALSE otherwise}
+    \item{is_singular}{Logical, TRUE if the model fit was singular (unreliable), FALSE otherwise}
   }
-  Only rows with \code{singular_fit == FALSE} are returned.
 }
 \description{
 Run pathway-level mixed model to identify differentially activated pathways

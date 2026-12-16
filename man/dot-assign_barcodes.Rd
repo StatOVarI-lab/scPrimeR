@@ -14,7 +14,7 @@
 \item{thresh_upper}{Upper threshold for assignment}
 }
 \value{
-Named character vector: cell -> assigned barcodes (semicolon-separated)
+Named character vector: cell -> assigned barcodes (separated by semi-colons)
 }
 \description{
 Assigns barcodes to cells using lower and upper thresholds.

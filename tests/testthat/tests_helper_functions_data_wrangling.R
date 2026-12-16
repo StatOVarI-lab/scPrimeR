@@ -1,3 +1,5 @@
+library(SingleCellExperiment)
+
 test_that("align_colData_columns aligns columns and fills NAs", {
   # Create two SCEs with different colData columns
   sce1 <- SingleCellExperiment(list(counts = matrix(1:4, nrow = 2)))
