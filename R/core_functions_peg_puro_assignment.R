@@ -147,7 +147,7 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
 .run_barcode_calling_param_grid <- function(barcode_matrix, sample_name, barcode_name, param_list, output_dir) {
   results <- lapply(seq_along(param_list), function(i) {
     params <- param_list[[i]]
-    barcode_calling(
+    result <- barcode_calling(
       barcode_matrix = barcode_matrix,
       # barcode_name keeps the puro and pegRNA output files apart
       sample_name = paste0(sample_name, "_", barcode_name, "_param", i),
@@ -156,6 +156,12 @@ barcode_calling <- function(barcode_matrix, sample_name = "", barcode_name = "gR
       g = params$g,
       output_dir = output_dir
     )
+    saveRDS(
+      c(thresh_lower = result$thresh_lower, thresh_upper = result$thresh_upper),
+      file = file.path(output_dir, paste0("barcode_thresholds_", sample_name, "_",
+                                           barcode_name, "_param", i, ".rds"))
+    )
+    result
   })
   results
 }
@@ -332,7 +338,8 @@ consensus_barcode_assignment <- function(calling_results) {
 #' @param output_dir Directory to save results and figures
 #' @return Saves barcode assignments, QC plots and the
 #'   final assignment tables (\code{merged_puro_peg_assignments_extended_<id>.csv})
-#'   are written to \code{output_dir}. Returns NULL.
+#'   and per-parameter threshold RDS files are written to \code{output_dir}.
+#'   Returns NULL.
 #' @export
 run_full_barcode_assignment_pipeline <- function(
     puro_matrices,

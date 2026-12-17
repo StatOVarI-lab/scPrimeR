@@ -63,7 +63,7 @@ empty R library typically takes 10–30 minutes on a normal desktop/laptop compu
 
 The package vignette simulates a small scPrime-seq dataset
 (two samples, 50 lineages and about 700 cells each, six pegRNAs) and runs the
-complete workflow on it: reading Cell Ranger-style files, calling puro-barcodes
+complete workflow on it: reading in the count matrices, calling puro-barcodes
 and pegRNAs and gene- and pathway-level differential testing. 
 Because the data are simulated, the true lineage and pegRNA of
 every cell are known, so the results can be checked against the truth.
@@ -84,11 +84,11 @@ All demo files are written to a temporary folder.
 
 **Demo output.**
 
-- Barcode calling uses thresholds of about 5 (lower) and 10–20 (upper)
-  UMIs, and assigns both a puro-barcode and a pegRNA to roughly 85–90% of
-  cells per sample; over 99% of these assigned calls match the simulated
-  truth.
-- Gene-level differential expression (NEBULA) finds about 40 of the 60
+- The simulated barcode counts are deliberately noisy. Barcode calling uses
+  thresholds of about 6–13 (lower) and 12–23 (upper) UMIs, and assigns both a
+  puro-barcode and a pegRNA to about a third of the cells; over 99% of these
+  assigned calls match the simulated truth.
+- Gene-level differential expression (NEBULA) finds about 30–35 of the 60
   simulated differentially expressed genes at FDR < 0.1, with no false
   positives.
 - Pathway testing recovers the simulated pathway effect in one
