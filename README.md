@@ -85,15 +85,15 @@ All demo files are written to a temporary folder.
 **Demo output.**
 
 - The simulated barcode counts are deliberately noisy. Barcode calling uses
-  thresholds of about 6–13 (lower) and 12–23 (upper) UMIs, and assigns both a
-  puro-barcode and a pegRNA to about a third of the cells; over 99% of these
-  assigned calls match the simulated truth.
-- Gene-level differential expression (NEBULA) finds about 30–35 of the 60
-  simulated differentially expressed genes at FDR < 0.1, with no false
+  thresholds of about 6–9 (lower) and 11–19 (upper) UMIs, and assigns both a
+  puro-barcode and a pegRNA to about a third of the cells; both calls match
+  the simulated truth in about 98% of these cells.
+- Gene-level differential expression (NEBULA) finds about 20–25 of the 60
+  simulated differentially expressed genes at FDR < 0.1, with almost no false
   positives.
 - Pathway testing recovers the simulated pathway effect in one
-  pegRNA as the top hit, with an estimated effect close to the simulated
-  value of 1.
+  pegRNA as the top hit, with an estimated effect of about 1.25
+  (simulated value: 1).
 - QC plots, a volcano plot and a pathway heatmap.
 
 **Expected run time:** about 45 seconds on a normal desktop computer
@@ -126,20 +126,20 @@ Adjust the `"^puro"` and `"^peg"` patterns to match the feature IDs in your
 Cell Ranger reference. The `results` folder must exist before you run this.
 
 **Check the barcode thresholds.** The thresholds come from a fitted model, which
-occasionally fails. For every sample, look at the QC plots
+occasionally fails, which can usually be resolved by changing the input parameters 
+`thresh` or `g`. For every sample, look at the QC plots
 (`barcode_QC_<sample>_puro_param<n>.pdf` and
 `barcode_QC_<sample>_peg_param<n>.pdf`) and the share of assigned cells:
 
-- **Unusually low share of assigned cells** compared with your other samples:
-  a sign that a fit may have failed.
+- **Unusually low share of assigned cells** compared with your other samples and 
+  if not caused by experimental differences or problems.
 - **Lower threshold above the upper one:** signal was mistaken for background,
   and most cells are left unassigned. scPrimeR gives a warning.
 - **Upper threshold inside the background peak:** background counts are called
-  as barcodes, and the affected cells are mostly removed later. There is no
-  warning, so check this by eye.
+  as barcodes. There is no automated warning by scPrimeR, so check this using the plots.
 
-If a fit has failed, try a different `thresh` or `g`. See *Checking the
-thresholds* in the vignette for details.
+In any of these cases, try a different `thresh` or `g`. See *Checking the
+thresholds* in the vignette for details. 
 
 **Reproducing the results in the paper.** The analysis scripts for the
 manuscript, with step-by-step instructions, are in

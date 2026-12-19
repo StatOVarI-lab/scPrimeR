@@ -48,16 +48,11 @@ single-cell technology. The workflow then has three steps:
 | 2. Build and combine per-sample `SingleCellExperiment`s | `harmonise_and_combine_SCEs()`, `align_colData_columns()`, `cell_cycle_scoring()` |
 | 3. Run differential expression and pathway testing with lineage random effects | `run_gene_DE_nebula_for_peg()`, `run_pathway_lmer()`, `make_volcano()`, `make_progeny_heatmap()` |
 
-This vignette is organised along the lines of the *Nature Portfolio* code and
-software submission checklist, including system requirements, installation guide, a
-demo on a small dataset with expected output and run time, and instructions
-for running the software on your own data.
-
 # System requirements
 
 ## Operating systems
 
-scPrimeR is a pure R package (no compiled code) and should run on any
+scPrimeR is a pure R package and should run on any
 operating system supported by R and Bioconductor (macOS, Linux, Windows).
 It has been tested on:
 
@@ -141,12 +136,14 @@ Two samples are simulated, each with 50 lineages (puro barcodes) and around
 `NTC2`) and four targeting pegRNAs (`pegRNAA` to `pegRNAD`). Each lineage carries one
 pegRNA. The simulation includes:
 
-* ambient background: each puro barcode and each pegRNA is seen in about 10% of
+* ambient background: each puro-barcode and each pegRNA is seen in about 10% of
   the cells it does not belong to, mostly with 1–5 UMIs,
 * a true barcode with around 32 UMIs per cell (log-normal), and dropout of
   the true barcode in 20% of cells, separately for puro barcodes and pegRNAs,
 * multiple barcodes: about 15% of cells also carry the puro barcode and pegRNA
   of a second lineage,
+* stray barcodes: in about 8% of cells a random puro barcode also has a high
+  count, similar to a true barcode; the same applies separately to pegRNAs,
 * a lineage-level random effect on gene expression,
 * 30 genes up-regulated and 30 genes down-regulated three-fold in `pegRNAA` cells.
 
@@ -178,12 +175,16 @@ simulate_sample <- function(sample_id, n_lineages = 50, mean_cells = 12) {
                         puro2 = lineage2, peg2 = unname(lineage_pegRNA[lineage2]))
 
   # Barcode UMI counts: ambient background in 10% of cell-barcode pairs, plus
-  # the true barcode(s) with about 2^5 = 32 UMIs and dropout in 20% of cells
+  # the true barcode(s) with about 2^5 = 32 UMIs and dropout in 20% of cells,
+  # plus a random stray barcode with a similarly high count in 8% of cells
+  # (10% before dropout)
   barcode_counts <- function(features, true_feature, second_feature) {
     n_entries <- length(features) * n_cells
     ambient <- (runif(n_entries) < 0.10) * (1 + rnbinom(n_entries, mu = 1.5, size = 1))
     m <- matrix(ambient, length(features), n_cells, dimnames = list(features, cells))
-    for (feature in list(true_feature, second_feature)) {
+    stray_feature <- sample(features, n_cells, replace = TRUE)
+    stray_feature[runif(n_cells) > 0.10] <- NA
+    for (feature in list(true_feature, second_feature, stray_feature)) {
       detected <- !is.na(feature) & runif(n_cells) > 0.20
       idx <- cbind(match(feature, features), seq_len(n_cells))[detected, ]
       m[idx] <- m[idx] + round(2^rnorm(sum(detected), 5, 0.8))
@@ -231,9 +232,9 @@ truth <- setNames(lapply(sample_ids, simulate_sample), sample_ids)
 
 ### Reading in the gene expression matrix
 
-scPrimeR works on ordinary count matrices (features in rows, cells in columns), so
-the data can have been created with any single-cell technology and processed with
-any software. All you need for each sample is a gene expression matrix, a puro-barcode
+scPrimeR works on raw count matrices (features in rows, cells in columns), so
+the data can have been created with any single-cell RNA-sequencing technology and processed with
+any software. All you need for each sample is a gene expression matrix (raw counts), a puro-barcode
 count matrix and a pegRNA count matrix with matching cell names.
 
 The simulated data are stored in the `filtered_feature_bc_matrix` layout
@@ -264,10 +265,10 @@ sapply(list(mRNA = rna_counts, puro = puro_counts, pegRNA = pegRNA_counts),
 
 ## Step 1: Calling barcodes
 
-`run_full_barcode_assignment_pipeline()` assigns a puro barcode and a pegRNA to
+`run_full_barcode_assignment_pipeline()` assigns a puro-barcode and a pegRNA to
 each cell, for all samples:
 
-1. **Thresholds.** For each sample and barcode type, a mixture of skew-normal
+1. **Thresholds.** For each sample and barcode type (puro-barcode or pegRNA), a mixture of skew-normal
    distributions is fitted to the log2 UMI counts; `g` sets the number of components,
    and counts below `thresh` are left out. The component with the lowest
    location parameter (`mu`) is taken to be background. This gives two thresholds:
@@ -279,7 +280,7 @@ each cell, for all samples:
    A cell is left unassigned (`NA`) if any barcode falls between the two thresholds,
    since such a cell cannot be called with confidence. A cell that passes this
    test with several barcodes gets all of them, separated by `;`.
-3. **Consensus.** Results can depend on the settings of the mixture model. Steps 1
+3. **Consensus.** Results can depend on the input parameters for the barcode assignment. Steps 1
    and 2 are therefore repeated for a grid of parameter sets, and the majority
    call is kept. A cell is `NA` when half or more of the parameter sets
    are `NA`, or when two or more calls tie for the most frequent one.
@@ -372,7 +373,8 @@ types; `barcode_QC_*_puro_*.png` and `barcode_QC_*_peg_*.png` are written to
 
 The thresholds come from a fitted model, and occasionally the fit fails. This
 usually shows as an **unusually low share of assigned cells** in a sample, so
-compare this share between samples. Also look at the QC plot for every sample,
+compare this share between samples. However, there can also be experimental reasons. 
+Also look at the QC plot for every sample,
 barcode type and parameter set. In a good fit, the lower threshold lies at the
 upper end of the background peak, and the upper threshold lies between the
 background and signal peaks. Two things can go wrong:
@@ -388,11 +390,7 @@ background and signal peaks. Two things can go wrong:
   this, so it has to be checked by eye.
 
 In both cases, try a different `thresh` or `g`, and leave parameter sets that
-fit badly out of the grid. Decide this from the QC plots and the share
-of assigned cells, before looking at any downstream results. For the noisy data
-simulated here, for example, `g = 3` is a poor choice: the third component often
-splits the background, which puts the upper threshold inside the
-background peak.
+fit badly out of the grid.
 
 ### Final assignments
 
@@ -414,27 +412,31 @@ head(assignments$S1)
 ### Checking against the ground truth
 
 The demo data are simulated, so the calls can be compared with each cell's
-true lineage and pegRNA. For cells that carry the barcodes of two lineages, either
-one counts as correct:
+true puro-barcode lineage and pegRNA. Only cells that carry the
+barcodes of one lineage are compared; the cells simulated with the barcodes of
+two lineages are discarded first:
 
 ```{r accuracy}
 accuracy <- do.call(rbind, lapply(sample_ids, function(id) {
-  m <- merge(assignments[[id]], truth[[id]], by = "cell",
+  # Keep only cells with the barcodes of a single lineage
+  truth_single <- truth[[id]][is.na(truth[[id]]$puro2), ]
+  m <- merge(assignments[[id]], truth_single, by = "cell",
              suffixes = c("", "_true"))
   data.frame(sample = id,
-             cells = nrow(truth[[id]]),
+             cells = nrow(truth_single),
              cells_assigned = nrow(m),
-             puro_accuracy   = mean(m$puro == m$puro_true | (!is.na(m$puro2) & m$puro == m$puro2)),
-             pegRNA_accuracy = mean(m$peg == m$peg_true | (!is.na(m$peg2) & m$peg == m$peg2)),
-             cells_with_two_lineages = sum(!is.na(m$puro2)))
+             puro_accuracy   = mean(m$puro == m$puro_true),
+             pegRNA_accuracy = mean(m$peg == m$peg_true),
+             both_accuracy   = mean(m$puro == m$puro_true & m$peg == m$peg_true))
 }))
 knitr::kable(accuracy, digits = 3)
 ```
 
 **Expected output:** about a third of the cells are assigned one puro barcode and one
-pegRNA, and nearly all of these assignments (> 99%) match the simulated truth. With
-data this noisy, scPrimeR leaves uncertain cells unassigned rather than risk
-wrong assignments.
+pegRNA, and about 98% of these cells have both calls correct. The wrong calls come
+from stray barcodes: if a cell's true barcode was not detected, a stray barcode
+with a high count can be called instead. Cells with uncertain counts are left
+unassigned.
 
 ## Step 2: Building and combining SingleCellExperiment objects
 
@@ -510,9 +512,9 @@ c(simulated_DE  = length(c(de_up, de_down)),
   true_positive = sum(sig %in% c(de_up, de_down)))
 ```
 
-**Expected output:** about 30–35 of the 60 simulated genes are detected at
+**Expected output:** about 20–25 of the 60 simulated genes are detected at
 FDR < 0.1, with no or almost no false positives. The genes that are missed
-are mostly lowly expressed, where power with ~70 `pegRNAA` cells is limited.
+are mostly lowly expressed, where power with ~40 `pegRNAA` cells is limited.
 The estimated log fold changes of the detected genes are close to
 ±log(3) ≈ ±1.1, since NEBULA reports effects on the natural-log scale.
 
@@ -558,7 +560,7 @@ knitr::kable(pw_res[order(pw_res$FDR)[1:6],
 ```
 
 **Expected output:** `SimPathway1` in `pegRNAB` is the top hit, with an estimated effect
-close to the simulated value of 1. No other pathway–pegRNA combination should be
+of about 1.25 (simulated value: 1). No other pathway–pegRNA combination should be
 significant.
 
 `make_progeny_heatmap()` shows the mean pathway score per pegRNA within one
@@ -587,40 +589,6 @@ grep("^DE_result_nebula_object_", demo_files, value = TRUE)
 round(difftime(Sys.time(), vignette_start_time, units = "secs"))
 ```
 
-# Instructions for use on your own data
-
-1. **Input.** For each sample, you need a gene expression matrix, a puro matrix and a
-   pegRNA matrix (genes or barcodes × cells), from any technology or software. With
-   Cell Ranger, include the pegRNA and puro barcode libraries as feature-barcode
-   (e.g. CRISPR Guide Capture) libraries, and read the output with
-   `read_in_filtered_matrix(path, keep_mRNA = TRUE / FALSE)`, as in the demo. Split
-   the non-mRNA features into a puro matrix and a pegRNA matrix by their feature IDs.
-   Barcode names and cell names must not contain `;`.
-2. **Barcode calling.** Inspect the QC plots from `barcode_calling()` for one
-   or two samples. A good parameter set gives thresholds that separate the
-   background mode from the signal mode. Choose a small grid around it
-   (typically `g` = 2–3 and `thresh` = 1–2). Then call
-   `run_full_barcode_assignment_pipeline()` with all samples and read the
-   `merged_puro_peg_assignments_extended_<sample>.csv` files. Check the QC
-   plots and the share of assigned cells for every sample, as described in
-   [Checking the thresholds](#checking-thresholds). The pipeline saves them in
-   `output_dir` as `barcode_QC_<sample>_puro_param<n>.pdf` and
-   `barcode_QC_<sample>_peg_param<n>.pdf`, where `<n>` is the position of the
-   parameter set in the grid.
-3. **Expression analysis.** Build one `SingleCellExperiment` per sample with
-   `sample`, `puro`, `peg` (the pegRNA) and a sample-unique `lineage` column. Apply your
-   usual mRNA quality control and normalisation, then combine the samples
-   with `harmonise_and_combine_SCEs()`. Set `sizeFactors()` before running
-   `run_gene_DE_nebula_for_peg()`.
-4. **Testing.** Loop `run_gene_DE_nebula_for_peg()` over your targeting pegRNAs
-   with your non-targeting pegRNAs as controls. Use `run_pathway_lmer()` for
-   cell-level scores. Correct for multiple testing, e.g. with
-   `p.adjust(method = "BH")`.
-5. **Reproducibility.** Barcode calling involves random sub-sampling (up to
-   1,000 non-zero counts per matrix) and random initialisation of the mixture
-   model. Always call `set.seed()` before running the pipeline, and report
-   the seed together with the parameter grid and the output of
-   `sessionInfo()`.
 
 # Session information {#session-information}
 
